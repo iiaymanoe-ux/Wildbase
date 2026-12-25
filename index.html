@@ -1,0 +1,97 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Wild Base VR</title>
+<style>body{margin:0;background:#101830;color:#fff;font-family:system-ui,sans-serif;overflow:hidden}#ui{position:fixed;top:16px;left:16px;right:16px;text-align:center}button{font-size:22px;padding:14px 30px}</style></head><body>
+<div id="ui"><h1>Wild Base</h1><p>Right trigger: gather or build. Right grip: change tool. Left trigger: admin panel. Sticks: move and turn.</p><button id="go">Checking for VR…</button></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script><script>
+const T=THREE,R=new T.WebGLRenderer({antialias:true});R.setSize(innerWidth,innerHeight);R.xr.enabled=true;R.shadowMap.enabled=true;R.shadowMap.type=T.PCFSoftShadowMap;R.outputEncoding=T.sRGBEncoding;document.body.appendChild(R.domElement);
+const S=new T.Scene();S.background=new T.Color();S.fog=new T.Fog(0,20,70);
+const cam=new T.PerspectiveCamera(75,innerWidth/innerHeight,.05,200),rig=new T.Group();cam.position.y=1.6;rig.add(cam);S.add(rig);
+const amb=new T.HemisphereLight(0xbbd4ff,0x445522,.7),sun=new T.DirectionalLight(0xfff0d0,1);S.add(amb,sun,sun.target);
+sun.castShadow=true;sun.shadow.mapSize.set(1024,1024);Object.assign(sun.shadow.camera,{left:-20,right:20,top:20,bottom:-20,far:100});
+function noise(base,dots,rep){const c=document.createElement('canvas');c.width=c.height=128;const g=c.getContext('2d');g.fillStyle=base;g.fillRect(0,0,128,128);
+for(let i=0;i<1400;i++){g.fillStyle=dots[i%dots.length];g.fillRect(Math.random()*128,Math.random()*128,3,dots.length>2?3:12)}
+const t=new T.CanvasTexture(c);t.wrapS=t.wrapT=T.RepeatWrapping;t.repeat.set(rep,rep);t.encoding=T.sRGBEncoding;return t}
+const mat=o=>new T.MeshStandardMaterial(Object.assign({roughness:.9,flatShading:true},o));
+const M={grass:mat({map:noise('#4f7a32',['#5d8c3a','#3f6628','#6e9440'],60)}),wood:mat({map:noise('#8a5a30',['#6d4422','#a06c3c'],1)}),
+stone:mat({map:noise('#7d8088',['#666a72','#9a9da4','#55585f'],1)}),leaf:mat({color:0x2f6b35}),berry:mat({color:0xd8264c}),water:mat({color:0x2a7fc4,transparent:true,opacity:.8,roughness:.1,flatShading:false}),
+fire:new T.MeshBasicMaterial({color:0xff8a20}),ghost:new T.MeshBasicMaterial({color:0x66ffff,transparent:true,opacity:.35})};
+function mesh(g,m,p,x=0,y=0,z=0){const o=new T.Mesh(g,m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;p.add(o);return o}
+const B=(a,b,c)=>new T.BoxGeometry(a,b,c);
+mesh(new T.PlaneGeometry(200,200),M.grass,S).rotation.x=-Math.PI/2;
+const pond=new T.Vector3(9,0,-9);mesh(new T.CircleGeometry(4,32),M.water,S,9,.03,-9).rotation.x=-Math.PI/2;
+let nodes=[];
+function node(type,x,z){if(x===undefined){const a=Math.random()*6.28,d=4+Math.random()*30;x=Math.cos(a)*d;z=Math.sin(a)*d}
+const g=new T.Group();g.position.set(x,0,z);g.userData={type,hits:5};
+if(type=='tree'){mesh(new T.CylinderGeometry(.18,.28,2,8),M.wood,g,0,1);for(let i=0;i<3;i++)mesh(new T.ConeGeometry(1.4-i*.35,1.5,9),M.leaf,g,0,2.2+i*.8)}
+if(type=='rock'){mesh(new T.DodecahedronGeometry(.7),M.stone,g,0,.45).scale.y=.75}
+if(type=='bush'){mesh(new T.IcosahedronGeometry(.45,1),M.leaf,g,0,.4);for(let i=0;i<9;i++)mesh(new T.SphereGeometry(.06),M.berry,g,Math.cos(i)*.4,.35+(i%3)*.15,Math.sin(i)*.4)}
+S.add(g);nodes.push(g)}
+for(let i=0;i<45;i++)node('tree');for(let i=0;i<20;i++)node('rock');for(let i=0;i<14;i++)node('bush');
+const TOOLS=['Gather','Wall','Doorway','Floor','Roof','Campfire'],COST={Wall:[10,0],Doorway:[10,0],Floor:[8,0],Roof:[8,4],Campfire:[5,5]};
+let built=[],tool=0,wood=0,stone=0,hp=100,food=100,water=100,warm=100,clock01=.3,msg='',msgT=0,A={},open=false;
+const say=t=>{msg=t;msgT=3};
+function shape(type){const g=new T.Group();
+if(type=='Wall')mesh(B(2,2.5,.15),M.wood,g,0,1.25);
+if(type=='Doorway'){for(const s of[-.75,.75])mesh(B(.5,2.5,.15),M.wood,g,s,1.25);mesh(B(1,.4,.15),M.wood,g,0,2.3)}
+if(type=='Floor')mesh(B(2,.12,2),M.wood,g,0,.06);
+if(type=='Roof')mesh(B(2.05,.15,2.05),M.stone,g,0,2.55);
+if(type=='Campfire'){for(let i=0;i<8;i++)mesh(new T.DodecahedronGeometry(.12),M.stone,g,Math.cos(i*.785)*.4,.08,Math.sin(i*.785)*.4);mesh(new T.ConeGeometry(.22,.6,7),M.fire,g,0,.35);const l=new T.PointLight(0xff8833,1.5,8);l.position.y=.8;g.add(l)}
+return g}
+function place(d){if(built.some(o=>['t','x','y','z','r'].every(k=>o.userData[k]===d[k])))return false;const g=shape(d.t);g.position.set(d.x,d.y,d.z);g.rotation.y=d.r;g.userData=d;S.add(g);built.push(g);return true}
+function spotFor(t,p){const c=v=>Math.floor(v/2)*2+1;let x=c(p.x),z=c(p.z),r=0;
+if(t=='Campfire')return{t,x:p.x,y:0,z:p.z,r};
+if(t=='Wall'||t=='Doorway'){const dx=p.x-x,dz=p.z-z;if(Math.abs(dx)>Math.abs(dz)){x+=Math.sign(dx);r=Math.PI/2}else z+=Math.sign(dz)||1}
+let y=0;while(built.some(o=>{const u=o.userData;return u.t==t&&u.x===x&&u.z===z&&u.y===y}))y+=2.5;return{t,x,y,z,r}}
+const clearBase=()=>{built.forEach(o=>S.remove(o));built=[]};
+function house(){const x=Math.floor(rig.position.x/2)*2+1,z=Math.floor(rig.position.z/2)*2+1;for(const i of[-2,0,2])for(const j of[-2,0,2]){place({t:'Floor',x:x+i,y:0,z:z+j,r:0});place({t:'Roof',x:x+i,y:0,z:z+j,r:0})}
+for(const i of[-2,0,2]){place({t:i?'Wall':'Doorway',x:x+i,y:0,z:z+3,r:0});place({t:'Wall',x:x+i,y:0,z:z-3,r:0});for(const s of[-3,3])place({t:'Wall',x:x+s,y:0,z:z+i,r:Math.PI/2})}}
+const flip=k=>()=>{A[k]=!A[k];say(k+(A[k]?' on':' off'))};
+const rain=new T.Points(new T.BufferGeometry().setFromPoints([...Array(1500)].map(()=>new T.Vector3(Math.random()*30-15,Math.random()*10,Math.random()*30-15))),new T.PointsMaterial({color:0x99bbff,size:.04}));rain.visible=false;S.add(rain);
+const CMD=[['God mode',flip('God mode')],['Fly',flip('Fly')],['Super speed',flip('Super speed')],['Free build',flip('Free build')],
+['+500 wood',()=>wood+=500],['+500 stone',()=>stone+=500],['Heal all',()=>hp=food=water=warm=100],['Instant gather',flip('Instant gather')],
+['Set day',()=>clock01=.3],['Set night',()=>clock01=.8],['Freeze time',flip('Freeze time')],['Rain',()=>rain.visible=!rain.visible],
+['Spawn trees',()=>{for(let i=0;i<10;i++)node('tree')}],['Spawn rocks',()=>{for(let i=0;i<10;i++)node('rock')}],['Spawn bushes',()=>{for(let i=0;i<6;i++)node('bush')}],['Giant mode',()=>{rig.scale.setScalar(rig.scale.x>1?1:4)}],
+['Auto house',house],['Undo build',()=>{const o=built.pop();if(o)S.remove(o)}],['Clear base',clearBase],['Teleport home',()=>rig.position.set(0,0,0)],
+['Save base',()=>{try{localStorage.setItem('wildbase',JSON.stringify(built.map(o=>o.userData)));say('Saved')}catch(e){say('Save failed')}}],['Load base',()=>{try{const d=JSON.parse(localStorage.getItem('wildbase'))||[];clearBase();d.forEach(place);say('Loaded')}catch(e){say('Load failed')}}],['Low gravity',flip('Low gravity')],['Close',()=>open=false]];
+function board(w,h,pw,ph){const c=document.createElement('canvas');c.width=pw;c.height=ph;const t=new T.CanvasTexture(c);const m=new T.Mesh(new T.PlaneGeometry(w,h),new T.MeshBasicMaterial({map:t,transparent:true,depthTest:false,fog:false}));m.renderOrder=9;return{m,g:c.getContext('2d'),t}}
+const panel=board(1.4,1.05,1024,768),hud=board(.9,.22,768,192);rig.add(panel.m);panel.m.visible=false;hud.m.position.set(0,-.35,-1.2);cam.add(hud.m);
+function drawPanel(hi){const g=panel.g;g.fillStyle='#141b2b';g.fillRect(0,0,1024,768);g.textAlign='center';g.font='bold 30px sans-serif';
+CMD.forEach(([n],i)=>{const x=(i%4)*256,y=Math.floor(i/4)*128;g.fillStyle=i==hi?'#ffb52e':A[n]?'#2e9e5b':'#2b3a5c';g.fillRect(x+8,y+8,240,112);g.fillStyle='#fff';g.fillText(n,x+128,y+74)});panel.t.needsUpdate=true}
+const hands=[0,1].map(i=>{const h=R.xr.getController(i);rig.add(h);mesh(B(.07,.07,.16),M.wood,h);h.addEventListener('connected',e=>h.userData.side=e.data.handedness);h.addEventListener('selectstart',()=>press(h));h.addEventListener('squeezestart',()=>{if(h.userData.side=='right'){tool=(tool+1)%TOOLS.length;say('Tool: '+TOOLS[tool])}});return h});
+const right=()=>hands.find(h=>h.userData.side=='right');
+const laser=new T.Line(new T.BufferGeometry().setFromPoints([new T.Vector3(),new T.Vector3(0,0,-3)]),new T.LineBasicMaterial({color:0x88ffff}));
+const ray=new T.Raycaster(),ghosts=TOOLS.map(t=>{const g=shape(t);g.traverse(o=>{if(o.isMesh){o.material=M.ghost;o.castShadow=false}if(o.isLight)o.intensity=0});g.visible=false;S.add(g);return g});
+const V=()=>new T.Vector3();
+function aim(h){h.updateMatrixWorld();ray.ray.origin.setFromMatrixPosition(h.matrixWorld);ray.ray.direction.set(0,0,-1).transformDirection(h.matrixWorld)}
+function target(){const o=ray.ray.origin,d=ray.ray.direction;let k=d.y<-.05?-o.y/d.y:4*rig.scale.x;k=Math.min(k,7*rig.scale.x);const p=o.clone().addScaledVector(d,k);p.y=0;return p}
+function hovered(){if(!open)return-1;const hit=ray.intersectObject(panel.m)[0];return hit?Math.floor((1-hit.uv.y)*6)*4+Math.floor(hit.uv.x*4):-1}
+function press(h){if(h.userData.side=='left'){open=!open;if(open){cam.getWorldPosition(panel.m.position);const f=V();cam.getWorldDirection(f);f.y=0;f.normalize();const s=rig.scale.x;panel.m.position.addScaledVector(f,1.5*s);rig.worldToLocal(panel.m.position);panel.m.rotation.y=Math.atan2(-f.x,-f.z)-rig.rotation.y}return}
+aim(h);if(open){const c=CMD[hovered()];if(c)c[1]();return}
+const t=TOOLS[tool];
+if(t=='Gather'){const p=target();if(Math.hypot(p.x-pond.x,p.z-pond.z)<4){water=100;say('You drank water');return}
+const hit=ray.intersectObjects(nodes,true)[0];if(!hit||hit.distance>5*rig.scale.x)return;let n=hit.object;while(n.parent!=S)n=n.parent;
+const k=n.userData.type;if(k=='tree')wood+=5;if(k=='rock')stone+=4;if(k=='bush')food=Math.min(100,food+10);say(k=='bush'?'Ate berries':'+'+(k=='tree'?'5 wood':'4 stone'));
+n.rotation.z=(Math.random()-.5)*.1;if(A['Instant gather']||--n.userData.hits<=0){S.remove(n);nodes.splice(nodes.indexOf(n),1);setTimeout(()=>node(k),20000)}}
+else{const[w,s]=COST[t];if(!A['Free build']&&(wood<w||stone<s))return say('Need '+w+' wood, '+s+' stone');if(place(spotFor(t,target()))&&!A['Free build']){wood-=w;stone-=s}}}
+const clock=new T.Clock(),head=V(),f=V(),day=new T.Color(0x87c4f0),night=new T.Color(0x070b1e);let turned=false,draw=0;
+R.setAnimationLoop(()=>{const dt=Math.min(clock.getDelta(),.05),ses=R.xr.getSession();cam.getWorldPosition(head);
+if(ses){let up=0;for(const i of ses.inputSources){const a=i.gamepad&&i.gamepad.axes;if(!a||a.length<4)continue;const x=Math.abs(a[2])>.15?a[2]:0,y=Math.abs(a[3])>.15?a[3]:0;
+if(i.handedness=='left'){cam.getWorldDirection(f);f.y=0;f.normalize();const k=dt*(A['Super speed']?12:3)*rig.scale.x;rig.position.x+=(-f.x*y-f.z*x)*k;rig.position.z+=(-f.z*y+f.x*x)*k}
+else{if(Math.abs(x)>.7&&!turned){const q=-Math.sign(x)*Math.PI/6,p=rig.position,dx=p.x-head.x,dz=p.z-head.z,c=Math.cos(q),s=Math.sin(q);p.x=head.x+dx*c+dz*s;p.z=head.z-dx*s+dz*c;rig.rotation.y+=q;turned=true}if(Math.abs(x)<.3)turned=false;up=-y}}
+if(A['Fly'])rig.position.y=Math.max(0,rig.position.y+up*dt*6);else rig.position.y=Math.max(0,rig.position.y-dt*(A['Low gravity']?1:8))}
+if(!A['Freeze time'])clock01=(clock01+dt/300)%1;
+const light=Math.max(0,Math.min(1,Math.sin(clock01*6.283)*2+.5));S.background.copy(night).lerp(day,light);S.fog.color.copy(S.background);sun.intensity=light;amb.intensity=.2+light*.55;
+sun.position.set(head.x+15,25,head.z+10);sun.target.position.set(head.x,0,head.z);
+const fire=built.some(o=>o.userData.t=='Campfire'&&o.position.distanceTo(rig.position)<4);
+if(ses&&!A['God mode']){food=Math.max(0,food-dt*.4);water=Math.max(0,water-dt*.6);warm=Math.max(0,Math.min(100,warm+dt*(fire?10:light>.3?3:-1.5)));
+if(!food||!water||!warm)hp-=dt*2;else hp=Math.min(100,hp+dt);if(hp<=0){hp=food=water=warm=100;wood=stone=0;rig.position.set(0,0,0);say('You died. Respawned')}}
+if(rain.visible){rain.position.set(head.x,0,head.z);const p=rain.geometry.attributes.position;for(let i=0;i<p.count;i++)p.setY(i,(p.getY(i)-dt*9+10)%10);p.needsUpdate=true}
+const r=right();ghosts.forEach(g=>g.visible=false);if(r){if(laser.parent!=r)r.add(laser);aim(r);if(!open&&tool){const d=spotFor(TOOLS[tool],target()),g=ghosts[tool];g.visible=true;g.position.set(d.x,d.y,d.z);g.rotation.y=d.r}}
+panel.m.visible=open;msgT-=dt;
+if((draw-=dt)<0){draw=.1;if(open)drawPanel(hovered());const g=hud.g;g.clearRect(0,0,768,192);g.fillStyle='rgba(10,15,30,.65)';g.fillRect(0,0,768,192);g.textAlign='center';g.fillStyle='#fff';g.font='bold 34px sans-serif';
+g.fillText('Health '+Math.ceil(hp)+'  Food '+Math.ceil(food)+'  Water '+Math.ceil(water)+'  Warm '+Math.ceil(warm),384,50);g.fillText('Wood '+wood+'   Stone '+stone+'   Tool: '+TOOLS[tool],384,105);g.fillStyle='#ffcc66';g.fillText(msgT>0?msg:'',384,160);hud.t.needsUpdate=true}
+R.render(S,cam)});
+const go=document.getElementById('go');
+(navigator.xr?navigator.xr.isSessionSupported('immersive-vr'):Promise.resolve(false)).then(ok=>{go.textContent=ok?'Enter VR':'Open this on a VR headset';go.disabled=!ok;
+go.onclick=()=>navigator.xr.requestSession('immersive-vr',{optionalFeatures:['local-floor']}).then(s=>{R.xr.setSession(s)})});
+if('serviceWorker' in navigator){navigator.serviceWorker.register('sw.js').catch(()=>{});navigator.serviceWorker.ready.then(()=>say('Ready to play offline'))}
+</script></body></html>
