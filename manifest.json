@@ -1,0 +1,29 @@
+{
+ "id": "./",
+ "name": "Wild Base",
+ "short_name": "Wild Base",
+ "description": "VR survival: gather, build a base, explore monuments and open loot boxes.",
+ "lang": "en",
+ "start_url": "./index.html",
+ "scope": "./",
+ "display": "standalone",
+ "background_color": "#1b2022",
+ "theme_color": "#1b2022",
+ "categories": [
+  "games"
+ ],
+ "icons": [
+  {
+   "src": "icon-192.png",
+   "sizes": "192x192",
+   "type": "image/png",
+   "purpose": "any"
+  },
+  {
+   "src": "icon-512.png",
+   "sizes": "512x512",
+   "type": "image/png",
+   "purpose": "any"
+  }
+ ]
+}
