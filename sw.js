@@ -1,4 +1,5 @@
-const C='wildbase-3fef3021',FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
-self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(caches.open(C).then(c=>Promise.all(FILES.map(u=>fetch(u,{cache:'reload'}).then(r=>{if(!r.ok)throw new Error(u);return c.put(u,r)})))))});
-self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
-self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;e.respondWith(fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
+const C='wildbase-4d1b73c2',A='wildbase-assets-398798dd',BIG='./assets.bin?h=398798dd',FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
+self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(Promise.all([caches.open(C).then(c=>Promise.all(FILES.map(u=>fetch(u,{cache:'reload'}).then(r=>{if(!r.ok)throw new Error(u);return c.put(u,r)})))),caches.open(A).then(c=>c.match(BIG).then(h=>h||fetch(BIG).then(r=>r.ok&&c.put(BIG,r))))]))});
+self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C&&n!==A).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
+// the big assets file is kept after the first download, everything else is checked for a new version first
+self.addEventListener('fetch',e=>{if(e.request.method!=='GET')return;const big=/assets\.bin/.test(e.request.url);e.respondWith(big?caches.open(A).then(c=>c.match(e.request).then(h=>h||fetch(e.request).then(r=>{if(r.ok)c.put(e.request,r.clone());return r}).catch(()=>c.match(e.request,{ignoreSearch:true})))):fetch(e.request).catch(()=>caches.match(e.request,{ignoreSearch:true})))});
