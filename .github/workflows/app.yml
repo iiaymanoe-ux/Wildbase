@@ -1,0 +1,20 @@
+on: {push: {paths: [.github/workflows/app.yml]}}
+permissions: {contents: write}
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          mkdir ~/.bubblewrap o
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          npm i @meta-quest/bubblewrap-cli@1.24.1
+          cat > m.js <<'E'
+          const [, , mode, code] = process.argv
+          require('@meta-quest/bubblewrap-core').TwaManifest.fromWebManifest('https://iiaymanoe-ux.github.io/Wildbase/manifest.json').then(m => Object.assign(m, {packageId: 'io.github.iiaymanoe.wildbase', applicationId: '', startUrl: '/Wildbase/?app=1', isMetaQuest: true, horizonOSAppMode: mode, minSdkVersion: 29, appVersionCode: +code, enableSiteSettingsShortcut: false}).saveToFile('twa-manifest.json'))
+          E
+          make() { node m.js $1 $2 && npx bubblewrap update --skipVersionUpgrade && sed -i s/jcenter/mavenCentral/ build.gradle && sh gradlew assembleRelease && cp app/build/outputs/apk/release/*.apk o/$1.apk; }
+          make immersive 2 < /dev/null > o/immersive.txt 2>&1 || true
+          make 2D 3 < /dev/null > o/2D.txt 2>&1 || true
+          cd o && git init -b app && git add . && git -c user.name=app -c user.email=app@app.app commit -m app
+          git push -f https://x:${{ github.token }}@github.com/${{ github.repository }} app
