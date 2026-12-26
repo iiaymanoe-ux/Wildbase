@@ -1,4 +1,4 @@
-const C='wildbase-4d1b73c2',A='wildbase-assets-398798dd',BIG='./assets.bin?h=398798dd',FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
+const C='wildbase-f5b0f61b',A='wildbase-assets-c9955946',BIG='./assets.bin?h=c9955946',FILES=['./','./index.html','./manifest.json','./icon-192.png','./icon-512.png'];
 self.addEventListener('install',e=>{self.skipWaiting();e.waitUntil(Promise.all([caches.open(C).then(c=>Promise.all(FILES.map(u=>fetch(u,{cache:'reload'}).then(r=>{if(!r.ok)throw new Error(u);return c.put(u,r)})))),caches.open(A).then(c=>c.match(BIG).then(h=>h||fetch(BIG).then(r=>r.ok&&c.put(BIG,r))))]))});
 self.addEventListener('activate',e=>e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(n=>n!==C&&n!==A).map(n=>caches.delete(n)))).then(()=>self.clients.claim())));
 // the big assets file is kept after the first download, everything else is checked for a new version first
