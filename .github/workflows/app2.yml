@@ -1,0 +1,27 @@
+on: {push: {paths: [.github/workflows/app2.yml]}}
+permissions: {contents: write}
+jobs:
+  app:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: |
+          export JAVA_HOME=$JAVA_HOME_17_X64
+          mkdir ~/.bubblewrap o
+          echo "{\"jdkPath\":\"$JAVA_HOME\",\"androidSdkPath\":\"$ANDROID_HOME\"}" > ~/.bubblewrap/config.json
+          npm i @meta-quest/bubblewrap-cli@1.24.1
+          cat > m.js <<'E'
+          require('@meta-quest/bubblewrap-core').TwaManifest.fromWebManifest('https://iiaymanoe-ux.github.io/Wildbase/manifest.json').then(m => Object.assign(m, {packageId: 'io.github.iiaymanoe.wildbase', applicationId: '', startUrl: '/Wildbase/?app=1', isMetaQuest: true, horizonOSAppMode: 'immersive', minSdkVersion: 29, appVersionCode: 4, enableSiteSettingsShortcut: false, enableMicrophone: true}).saveToFile('twa-manifest.json'))
+          E
+          make() {
+            node m.js && npx bubblewrap update --skipVersionUpgrade && sed -i s/jcenter/mavenCentral/ build.gradle
+            P=com.meta.androidbrowserhelper
+            sed -i "s/^dependencies {/&\n    implementation '$P:horizonpermissions:1.0.0'/; s/twaManifest.enableNotifications.toString()/'true'/" app/build.gradle
+            D=$(find app/src -name DelegationService.java)
+            sed -i "s/super.onCreate();/& registerExtraCommandHandler(new $P.horizonpermissions.PermissionRequestExtraCommandHandler());/" $D
+            sed -i '0,/<application/s//<uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS"\/>\n    <application/' app/src/main/AndroidManifest.xml
+            cp $D app/build.gradle app/src/main/AndroidManifest.xml o
+            sh gradlew assembleRelease && cp app/build/outputs/apk/release/*.apk o/immersive.apk
+          }
+          make < /dev/null > o/immersive.txt 2>&1 || true
+          cd o && git init -b app && git add . && git -c user.name=app -c user.email=app@app.app commit -m app
+          git push -f https://x:${{ github.token }}@github.com/${{ github.repository }} app
